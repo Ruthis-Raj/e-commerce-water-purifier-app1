@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Califnco Water",
+    "slug": "califnco-water",
+    "version": "1.0.0",
+    "scheme": "califnco",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router",
+      "expo-status-bar"
+    ],
+    "android": {
+      "package": "com.califnco.waterapp"
+    }
+  }
+}

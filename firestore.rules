@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasUserDoc() { return exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function isAdmin() { return signedIn() && hasUserDoc() && userDoc().role == 'admin'; }
+    function canOrder() { return signedIn() && hasUserDoc() && (userDoc().role == 'customer' || (userDoc().role == 'dealer' && userDoc().dealerStatus == 'approved')); }
+
+    // Customers and dealers (role field). Admin accounts are created manually in the console.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['customer', 'dealer']
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && (request.resource.data.role == 'customer' || request.resource.data.dealerStatus == 'pending');
+      allow update: if isAdmin() || (request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.get('dealerStatus', null) == resource.data.get('dealerStatus', null));
+      allow delete: if isAdmin();
+    }
+    match /products/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /orders/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if canOrder() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'placed'
+        && request.resource.data.total is number && request.resource.data.total > 0
+        && request.resource.data.items is list && request.resource.data.items.size() > 0
+        && request.resource.data.paymentStatus in ['paid', 'pending']
+        && request.resource.data.paymentMethod in ['razorpay', 'cod']
+        && (request.resource.data.orderType == 'customer' || (request.resource.data.orderType == 'dealer' && userDoc().dealerStatus == 'approved'));
+      allow update, delete: if isAdmin();
+    }
+    match /serviceBookings/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'requested';
+      allow update, delete: if isAdmin();
+    }
+    match /notifications/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn() && (request.resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if isAdmin() || (resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+    }
+  }
+}
